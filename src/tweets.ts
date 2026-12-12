@@ -78,7 +78,7 @@ export interface CreateTweetOptions {
    * `restId` the web client sends; X rewrites it to `$TICKER` when the card attaches.
    */
   cashtagAttachments?: CreateTweetCashtagAttachment[];
-  /** Defaults to `Htl` when cashtag attachments are present. */
+  /** Defaults to `Htl` for cashtag attachments and `UniversalLink` otherwise. */
   semanticAnnotationSource?: string;
 }
 
@@ -536,7 +536,7 @@ export async function createTweet(
   applyClientProfile(
     headers,
     clientProfileFromOptions(auth.options),
-    'same-site',
+    'same-origin',
   );
 
   const cashtagAttachments = options?.cashtagAttachments ?? [];
@@ -544,17 +544,19 @@ export async function createTweet(
     tweet_text: text,
     media: toApiMediaEntities(options?.media),
     semantic_annotation_ids: options?.semanticAnnotationIds ?? [],
+    semantic_annotation_options: {
+      source:
+        options?.semanticAnnotationSource ??
+        (cashtagAttachments.length > 0 ? 'Htl' : 'UniversalLink'),
+    },
   };
 
   if (cashtagAttachments.length > 0) {
     variables['cashtag_attachment_options'] = cashtagAttachments.map(
       (attachment) => ({ rest_id: attachment.restId }),
     );
-    variables['semantic_annotation_options'] = {
-      source: options?.semanticAnnotationSource ?? 'Htl',
-    };
-  } else {
-    variables['dark_request'] = options?.darkRequest ?? false;
+  } else if (options?.darkRequest !== undefined) {
+    variables['dark_request'] = options.darkRequest;
   }
 
   variables['disallowed_reply_options'] =
