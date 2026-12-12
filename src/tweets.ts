@@ -12,7 +12,7 @@ import {
   TimelineEntryItemContentRaw,
   parseTimelineEntryItemContentRaw,
   ThreadedConversation,
-  parseThreadedConversation,
+  findTweetInConversation,
 } from './timeline-v2';
 import { getTweetTimeline } from './timeline-async';
 import { apiRequestFactory } from './api-data';
@@ -686,8 +686,7 @@ export async function getTweet(
     return null;
   }
 
-  const tweets = parseThreadedConversation(res.value);
-  return tweets.find((tweet) => tweet.id === id) ?? null;
+  return findTweetInConversation(res.value, id);
 }
 
 export async function getTweetAnonymous(

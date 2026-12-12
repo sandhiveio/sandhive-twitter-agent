@@ -174,7 +174,9 @@ export function parseLegacyTweet(
       name: mention.name,
     })),
     name: name,
-    permanentUrl: `https://x.com/${username}/status/${tweetId}`,
+    permanentUrl: username
+      ? `https://x.com/${username}/status/${tweetId}`
+      : `https://x.com/i/web/status/${tweetId}`,
     photos,
     replies: tweet.reply_count,
     retweets: tweet.retweet_count,
@@ -257,7 +259,10 @@ export function parseLegacyTweet(
   return { success: true, tweet: tw };
 }
 
-function parseResult(result?: TimelineResultRaw): ParseTweetResult {
+function parseResult(
+  result?: TimelineResultRaw,
+  allowMissingAuthor = false,
+): ParseTweetResult {
   const noteTweetResultText =
     result?.note_tweet?.note_tweet_results?.result?.text;
 
@@ -265,9 +270,10 @@ function parseResult(result?: TimelineResultRaw): ParseTweetResult {
     result.legacy.full_text = noteTweetResultText;
   }
 
+  const author = result?.core?.user_results?.result;
   const tweetResult = parseLegacyTweet(
-    result?.core?.user_results?.result?.core,
-    result?.core?.user_results?.result?.legacy,
+    author?.core,
+    author?.legacy ?? (allowMissingAuthor ? {} : undefined),
     result?.legacy,
     result?.edit_control?.edit_control_initial,
   );
@@ -464,4 +470,37 @@ export function parseThreadedConversation(
   }
 
   return tweets;
+}
+
+export function findTweetInConversation(
+  conversation: ThreadedConversation,
+  id: string,
+): Tweet | null {
+  const tweets = parseThreadedConversation(conversation);
+  const tweet = tweets.find((item) => item.id === id);
+  if (tweet) return tweet;
+
+  // X can include the requested tweet outside the timeline entries.
+  const pending: unknown[] = [conversation.data];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (value == null || typeof value !== 'object') continue;
+
+    const result = value as TimelineResultRaw;
+    if (result.__typename === 'Tweet' && result.rest_id === id && result.legacy) {
+      const parsed = parseResult(
+        { ...result, legacy: { ...result.legacy, id_str: id } },
+        true,
+      );
+      if (parsed.success) {
+        const parentId = parsed.tweet.inReplyToStatusId;
+        if (parentId) {
+          parsed.tweet.inReplyToStatus = tweets.find((item) => item.id === parentId);
+        }
+        return parsed.tweet;
+      }
+    }
+    pending.push(...Object.values(value));
+  }
+  return null;
 }
